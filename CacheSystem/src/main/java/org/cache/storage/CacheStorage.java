@@ -1,6 +1,6 @@
-package org.cache.storage.interfaces;
+package org.cache.storage;
 
-public interface SimpleCache<K, V> {
+public interface CacheStorage<K, V> {
     void put(K key, V value) throws Exception;
 
     V get(K key) throws Exception;

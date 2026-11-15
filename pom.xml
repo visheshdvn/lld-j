@@ -15,6 +15,7 @@
         <module>Logger</module>
         <module>Splitwise</module>
         <module>TicTacToe</module>
+        <module>CacheSystem</module>
     </modules>
 
     <properties>

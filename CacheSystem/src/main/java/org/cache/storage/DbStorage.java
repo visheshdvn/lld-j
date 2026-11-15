@@ -1,4 +1,4 @@
-package org.cache.storage.interfaces;
+package org.cache.storage;
 
 public interface DbStorage<K, V> {
     void write(K key, V value) throws Exception;

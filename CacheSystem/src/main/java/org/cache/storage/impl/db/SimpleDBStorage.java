@@ -1,6 +1,6 @@
 package org.cache.storage.impl.db;
 
-import org.cache.storage.interfaces.DbStorage;
+import org.cache.storage.DbStorage;
 
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
