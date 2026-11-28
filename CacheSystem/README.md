@@ -19,12 +19,18 @@ Show the following **interfaces** and their **concrete implementations**, groupe
 
 ### Concrete Implementations
 
-| Class | Implements | Package | Internal Data Structure |
+| Class | Implements | Package | Internal Data Structure / Role |
 |---|---|---|---|
 | `InMemoryCacheStorage<K,V>` | `CacheStorage<K,V>` | `org.cache.storage.impl.cache` | `ConcurrentHashMap<K,V>` + `int capacity` |
 | `SimpleDBStorage<K,V>` | `DbStorage<K,V>` | `org.cache.storage.impl.db` | `ConcurrentHashMap<K,V>` (mock DB) |
 | `WriteThroughPolicy<K,V>` | `WritePolicy<K,V>` | `org.cache.writePolicy.impl` | Uses `CompletableFuture.runAsync()` to write to cache and DB **concurrently**, then `allOf().join()` to block until both complete |
-| `LRUEvictionPolicy<K>` | `EvictionAlgorithm<K>` | `org.cache.evictionPolicy.impl` | `DoublyLinkedList<K>` + `HashMap<K, DoublyLinkedListNode<K>>` |
+| `LRUEvictionPolicy<K>` | `EvictionAlgorithm<K>` | `org.cache.evictionPolicy.impl` | Delegates linked-list maintenance and lookup to `DLLController<K>` dependency |
+
+### Controllers
+
+| Class | Package | Purpose | Methods |
+|---|---|---|---|
+| `DLLController<K>` | `org.cache.controllers` | Encapsulates and manages the internal `DoublyLinkedList<K>` and node lookup `Map<K, DoublyLinkedListNode<K>>` (implemented as `HashMap`). Separates the responsibility of maintaining the linked list from the eviction policies, allowing data structure reuse and policy swapping. | `containsKey(K)`, `getNodeForKey(K)`, `addNewNode(K)`, `moveNodeToFirst(K)`, `getHead()`, `evictHead()` |
 
 ### Supporting Data Structures
 
@@ -49,7 +55,8 @@ Show the following **interfaces** and their **concrete implementations**, groupe
 
 - `Cache` **depends on** → `CacheStorage`, `DbStorage`, `WritePolicy`, `EvictionAlgorithm`, `KeyBasedExecutor`
 - `WriteThroughPolicy` **receives** → `CacheStorage` and `DbStorage` as method parameters
-- `LRUEvictionPolicy` **uses** → `DoublyLinkedList` and `DoublyLinkedListNode`
+- `LRUEvictionPolicy` **depends on / delegates to** → `DLLController`
+- `DLLController` **manages / uses** → `DoublyLinkedList` and `DoublyLinkedListNode`
 - `InMemoryCacheStorage` **implements** → `CacheStorage`
 - `SimpleDBStorage` **implements** → `DbStorage`
 - `WriteThroughPolicy` **implements** → `WritePolicy`
@@ -83,7 +90,11 @@ DECISION: Does cacheStorage.containsKey(key)?
   │   evictionAlgorithm.keyAccessed(key)
   │     │
   │     ▼
-  │   LRU DLL: detach node → re-add at tail (mark as most recently used)
+  │   LRUEvictionPolicy checks dllController.containsKey(key) (true)
+  │     │
+  │     ▼
+  │   dllController.moveNodeToFirst(key)
+  │   (detach node from DLL → re-add at tail to mark as most recently used)
   │     │
   │     ▼
   │   RETURN CompletableFuture<null>
@@ -99,7 +110,11 @@ DECISION: Does cacheStorage.containsKey(key)?
         │   evictionAlgorithm.evictKey()
         │     │
         │     ▼
-        │   LRU DLL: get head node (LRU key) → remove head → remove from keyToNodeMap
+        │   LRUEvictionPolicy checks dllController.getHead() != null
+        │     │
+        │     ▼
+        │   dllController.evictHead()
+        │   (extract head key → dll.removeHead() → remove from keyToNodeMap → return evicted key)
         │     │
         │     ▼
         │   DECISION: Is executor index of evictedKey == executor index of current key?
@@ -131,7 +146,11 @@ DECISION: Does cacheStorage.containsKey(key)?
       evictionAlgorithm.keyAccessed(key)
         │
         ▼
-      LRU DLL: create new node → add at tail → put in keyToNodeMap
+      LRUEvictionPolicy checks dllController.containsKey(key) (false)
+        │
+        ▼
+      dllController.addNewNode(key)
+      (create new node → dll.addNodeAtTail() → put in keyToNodeMap)
         │
         ▼
       RETURN CompletableFuture<null>
@@ -160,7 +179,11 @@ DECISION: Does cacheStorage.containsKey(key)?
       evictionAlgorithm.keyAccessed(key)
         │
         ▼
-      LRU DLL: detach node → re-add at tail (mark as most recently used)
+      LRUEvictionPolicy checks dllController.containsKey(key) (true)
+        │
+        ▼
+      dllController.moveNodeToFirst(key)
+      (detach node from DLL → re-add at tail to mark as most recently used)
         │
         ▼
       cacheStorage.get(key) → return value
@@ -173,20 +196,25 @@ DECISION: Does cacheStorage.containsKey(key)?
 
 ---
 
-## 4. LRU Eviction Policy — Internal State Diagram
+## 4. Eviction Architecture & DLL Controller — Internal State Diagram
 
-Show how the `DoublyLinkedList` and `HashMap<K, DoublyLinkedListNode<K>>` work together inside `LRUEvictionPolicy`:
+Show how `LRUEvictionPolicy` delegates data structure manipulation to `DLLController`, which manages the `DoublyLinkedList` and `Map<K, DoublyLinkedListNode<K>>`:
 
-- **`keyAccessed(key)`** (synchronized):
-  - If key exists in `keyToNodeMap` → detach node from current position in DLL → re-add at tail
-  - If key is new → create new `DoublyLinkedListNode(key)` → add at tail → put in `keyToNodeMap`
+- **Separation of Concerns**:
+  - `LRUEvictionPolicy`: Responsible for the eviction strategy and lifecycle decisions (e.g., handling key access notifications and eviction triggers). It does not directly initialize or mutate the linked list.
+  - `DLLController`: Dedicated controller that encapsulates the `DoublyLinkedList<K>` and `HashMap<K, DoublyLinkedListNode<K>>`. Manages all node additions, removals, and movements. This separation allows multiple eviction algorithms or strategies to interact with the underlying data structure via the controller and enables runtime swapping of eviction policies without coupling them to list management.
 
-- **`evictKey()`** (synchronized):
-  - Get head of DLL (least recently used)
-  - If head is null → return null (nothing to evict)
-  - Otherwise → get key from head node → remove head from DLL → remove key from `keyToNodeMap` → return evicted key
+- **`keyAccessed(key)`** (`LRUEvictionPolicy` — synchronized):
+  - Checks `dllController.containsKey(key)`:
+    - If key exists → calls `dllController.moveNodeToFirst(key)`: detaches the node from its current position in the DLL and re-adds it at the tail (marking it as most recently used).
+    - If key is new → calls `dllController.addNewNode(key)`: creates a new `DoublyLinkedListNode(key)`, adds it at the tail, and maps it in `keyToNodeMap`.
 
-Show the DLL state visually: `HEAD (LRU) ←→ ... ←→ TAIL (MRU)`, with arrows showing node movement on access and removal on eviction.
+- **`evictKey()`** (`LRUEvictionPolicy` — synchronized):
+  - Calls `dllController.getHead()`:
+    - If head is null → returns `null` (nothing to evict).
+    - Otherwise → calls `dllController.evictHead()`: retrieves the key from the head node, removes the head from the DLL, removes the key from `keyToNodeMap`, and returns the evicted key.
+
+Show the DLL state visually: `HEAD (LRU) ←→ ... ←→ TAIL (MRU)`, managed by `DLLController` with O(1) node lookups via `HashMap<K, DoublyLinkedListNode<K>>`.
 
 ---
 
@@ -232,7 +260,7 @@ Label that both writes happen in **parallel** on the common `ForkJoinPool`, and 
   - 🟩 Green: Storage layer (`CacheStorage`, `DbStorage`)
   - 🟨 Yellow: Policy layer (`WritePolicy`, `EvictionAlgorithm`)
   - 🟪 Purple: Concurrency layer (`KeyBasedExecutor`, `CompletableFuture`)
-  - 🟧 Orange: Data structures (`DoublyLinkedList`, `DoublyLinkedListNode`)
+  - 🟧 Orange: Data structures & Controllers (`DLLController`, `DoublyLinkedList`, `DoublyLinkedListNode`)
 - Use **dashed lines** for async/concurrent operations
 - Use **solid lines** for synchronous calls
 - Label all edges with method names where applicable
