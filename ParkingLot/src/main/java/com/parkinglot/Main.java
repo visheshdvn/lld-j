@@ -27,10 +27,10 @@ public class Main
 	{
 		// Initialize parking spots
 		List<ParkingSpot> parkingSpots = new ArrayList<>();
-		parkingSpots.add(new CarParkingSpot(1, "Car"));
-		parkingSpots.add(new CarParkingSpot(2,"Car"));
-		parkingSpots.add(new BikeParkingSpot(3, "Bike"));
-		parkingSpots.add(new BikeParkingSpot(4, "Bike"));
+		parkingSpots.add(new CarParkingSpot(1, VehicleType.CAR));
+		parkingSpots.add(new CarParkingSpot(2, VehicleType.CAR));
+		parkingSpots.add(new BikeParkingSpot(3, VehicleType.BIKE));
+		parkingSpots.add(new BikeParkingSpot(4, VehicleType.BIKE));
 
 		// Initialize parking lot
 		ParkingLot parkingLot = new ParkingLot(parkingSpots);

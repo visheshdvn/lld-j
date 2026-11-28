@@ -6,7 +6,7 @@ import com.parkinglot.vehicle.Vehicle;
 
 public class BikeParkingSpot extends ParkingSpot
 {
-	public BikeParkingSpot(int spotNumber, String spotType) {
+	public BikeParkingSpot(int spotNumber, VehicleType spotType) {
 		super(spotNumber, spotType);
 	}
 
