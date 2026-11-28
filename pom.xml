@@ -16,6 +16,7 @@
         <module>Splitwise</module>
         <module>TicTacToe</module>
         <module>CacheSystem</module>
+        <module>ParkingLot</module>
     </modules>
 
     <properties>

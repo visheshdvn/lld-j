@@ -14,7 +14,11 @@ public class LRUEvictionPolicy<K> implements EvictionAlgorithm<K>
 
 	public LRUEvictionPolicy() {
 		this.dll = new DoublyLinkedList<>();
-//		Should this be concurrentHMap??
+
+//		Should this be ConcurrentHashMap??
+//		ans: not needed because we use a thread based executor therefore,
+//		for operations on one key, one thread will only be used. Therefore,
+//		no chances of collision.
 		this.keyToNodeMap = new HashMap<>();
 	}
 

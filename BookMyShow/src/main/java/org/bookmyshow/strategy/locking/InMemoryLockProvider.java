@@ -17,10 +17,10 @@ public class InMemoryLockProvider implements LockProvider {
     }
 
     private final ConcurrentHashMap<String, Expiry> locks = new ConcurrentHashMap<>();
-    private final ScheduledExecutorService sweeper = Executors.newSingleThreadScheduledExecutor();
 
-    public InMemoryLockProvider() {
-        sweeper.scheduleAtFixedRate(this::sweep, 1, 1, TimeUnit.DAYS);
+	public InMemoryLockProvider() {
+		ScheduledExecutorService sweeper = Executors.newSingleThreadScheduledExecutor();
+		sweeper.scheduleAtFixedRate(this::sweep, 1, 1, TimeUnit.DAYS);
     }
 
     private void sweep() {
