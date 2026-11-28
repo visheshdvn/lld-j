@@ -1,5 +1,6 @@
 package org.cache;
 
+import org.cache.controllers.DLLController;
 import org.cache.evictionPolicy.EvictionAlgorithm;
 import org.cache.evictionPolicy.impl.LRUEvictionPolicy;
 import org.cache.mainCache.Cache;
@@ -21,8 +22,10 @@ public class Main {
             DbStorage<String, String> dbStorage = new SimpleDBStorage<>();
             // Create the write-through policy (writes concurrently to both storages).
             WritePolicy<String, String> writePolicy = new WriteThroughPolicy<>();
+            // Create the DLL Controller
+            DLLController<String> dllController = new DLLController<>();
             // Create the LRU eviction algorithm.
-            EvictionAlgorithm<String> evictionAlg = new LRUEvictionPolicy<>();
+            EvictionAlgorithm<String> evictionAlg = new LRUEvictionPolicy<>(dllController);
             // Create the cache with 4 executor threads to guarantee per-key ordering.
             Cache<String, String> cache = new Cache<>(cacheStorage, dbStorage, writePolicy, evictionAlg, 4);
 

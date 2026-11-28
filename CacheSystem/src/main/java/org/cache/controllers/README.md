@@ -1,0 +1,1 @@
+When we have a data structure that has to be modified by different algorithms/strategies it's good to have a controller for the data structure and have the strategies interact with the data structures through the controller.

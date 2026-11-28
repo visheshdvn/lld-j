@@ -1,54 +1,40 @@
 package org.cache.evictionPolicy.impl;
 
+import org.cache.controllers.DLLController;
 import org.cache.evictionPolicy.EvictionAlgorithm;
-import org.cache.storage.impl.cache.DoublyLinkedList;
 import org.cache.storage.impl.cache.DoublyLinkedListNode;
 
-import java.util.HashMap;
-import java.util.Map;
-
+//Note: Eviction policy class interacts with the internal linked-list through
+// a controller class. It doesn't initialize the linked-list here so that we can swap
+// eviction policies at runtime.
 public class LRUEvictionPolicy<K> implements EvictionAlgorithm<K>
 {
-	private final DoublyLinkedList<K> dll;
-	private final Map<K, DoublyLinkedListNode<K>> keyToNodeMap;
+	private final DLLController<K> dllController;
 
-	public LRUEvictionPolicy() {
-		this.dll = new DoublyLinkedList<>();
-
-//		Should this be ConcurrentHashMap??
-//		ans: not needed because we use a thread based executor therefore,
-//		for operations on one key, one thread will only be used. Therefore,
-//		no chances of collision.
-		this.keyToNodeMap = new HashMap<>();
+	public LRUEvictionPolicy(DLLController<K> dllController)
+	{
+		this.dllController = dllController;
 	}
 
 	@Override
 	public synchronized void keyAccessed(K key) throws Exception
 	{
-		if (keyToNodeMap.containsKey(key)) {
-			DoublyLinkedListNode<K> node = keyToNodeMap.get(key);
-			dll.detachNode(node);
-			dll.addNodeAtTail(node);
+		if (dllController.containsKey(key)) {
+			dllController.moveNodeToFirst(key);
 		} else {
 //			New key: add it to tail
-			DoublyLinkedListNode<K> newNode = new DoublyLinkedListNode<>(key);
-			dll.addNodeAtTail(newNode);
-			keyToNodeMap.put(key, newNode);
+			dllController.addNewNode(key);
 		}
 	}
 
 	@Override
 	public synchronized K evictKey() throws Exception
 	{
-		DoublyLinkedListNode<K> node = dll.getHead();
+		DoublyLinkedListNode<K> node = dllController.getHead();
 		if(node == null) {
 			return null;
 		}
 
-		K key = node.getValue();
-		dll.removeHead();
-		keyToNodeMap.remove(key);
-
-		return key;
+		return dllController.evictHead();
 	}
 }
