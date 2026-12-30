@@ -18,6 +18,7 @@
         <module>CacheSystem</module>
         <module>ParkingLot</module>
         <module>ElevatorSystem</module>
+        <module>RateLimiter</module>
     </modules>
 
     <properties>
