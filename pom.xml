@@ -17,6 +17,7 @@
         <module>TicTacToe</module>
         <module>CacheSystem</module>
         <module>ParkingLot</module>
+        <module>ElevatorSystem</module>
     </modules>
 
     <properties>
